@@ -1,148 +1,82 @@
+import time
 import cv2
 import mediapipe as mp
-import pygame
-import numpy as np
-import math
-import time
-import random
+from hand_pose import HandLandmarker, options, is_sling_pose, is_sling_loose, is_fist, fingertip
+from portal import Portal, DRAWING
 
-from hand_pose import HandLandmarker, options, get_left_right_hands, detect_action
-from particles import Spark
+W, H = 640, 480
+DRAW_HAND = "Right"
+
+def assign_hands(hands, draw_hand):
+    if len(hands) >= 2:
+        l, r = sorted(hands[:2], key=lambda h: h[0].x)
+        return (r, l) if draw_hand == "Right" else (l, r)
+    if len(hands) == 1:
+        h = hands[0]
+        return (h, None) if (h[0].x >= 0.5) == (draw_hand == "Right") else (None, h)
+    return None, None
 
 def main():
-    pygame.init()
-    WIDTH, HEIGHT = 640, 480
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    clock = pygame.time.Clock()
+    global DRAW_HAND
 
     cap = cv2.VideoCapture(0)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, WIDTH)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
-    
-    cap_shield = cv2.VideoCapture('images/shield.mp4')
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, W)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, H)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
 
-    particles = []
-    portal_radius = 10.0
-    portal_angle = 0.0
+    portal = Portal(W, H)
+    t0 = prev = time.perf_counter()
+    last_ts = -1
 
-    with HandLandmarker.create_from_options(options) as landmarker:
-        running = True
-        while running:
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    running = False
-
-            ret, frame = cap.read()
-            if not ret: break
-            
+    with HandLandmarker.create_from_options(options) as lm:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
             frame = cv2.flip(frame, 1)
-            
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            results = landmarker.detect_for_video(mp_image, int(time.time() * 1000))
-            
-            action = "None"
-            left_hand = None
-            right_hand = None
-
-            if results.hand_landmarks:
-                action = detect_action(results.hand_landmarks, results.handedness)
-                left_hand, right_hand = get_left_right_hands(results.hand_landmarks, results.handedness)
-
-            frame_rgb_pg = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            frame_rgb_pg = np.rot90(frame_rgb_pg) 
-            frame_surface = pygame.surfarray.make_surface(frame_rgb_pg)
-            frame_surface = pygame.transform.flip(frame_surface, True, False)
-            screen.blit(frame_surface, (0, 0))
-
-            if left_hand and right_hand:
-                if action == "Portal":
-                    if portal_radius < 150: portal_radius += 4 
-                    portal_angle += 15 
-                    
-                    cx = int((left_hand[0].x + right_hand[0].x) / 2 * WIDTH)
-                    cy = int((left_hand[0].y + right_hand[0].y) / 2 * HEIGHT)
-                    
-                    for i in range(4): 
-                        spawn_angle = portal_angle + (i * 90)
-                        spawn_x = cx + math.cos(math.radians(spawn_angle)) * portal_radius
-                        spawn_y = cy + math.sin(math.radians(spawn_angle)) * portal_radius
-                        
-                        vx = math.cos(math.radians(spawn_angle)) * random.uniform(2, 6)
-                        vy = math.sin(math.radians(spawn_angle)) * random.uniform(2, 6)
-                        
-                        for _ in range(10):
-                            particles.append(Spark(spawn_x, spawn_y, vx, vy))
-                            
-                elif action == "Sword":
-                    portal_radius = 10.0
-                    
-                    lx, ly = int(left_hand[9].x * WIDTH), int(left_hand[9].y * HEIGHT)
-                    rx, ry = int(right_hand[9].x * WIDTH), int(right_hand[9].y * HEIGHT)
-                    
-                    num_sparks = int(math.hypot(rx - lx, ry - ly) / 5) 
-                    for _ in range(num_sparks):
-                        t = random.uniform(0, 1)
-                        spawn_x = lx + t * (rx - lx)
-                        spawn_y = ly + t * (ry - ly)
-                        vx, vy = random.uniform(-3, 3), random.uniform(-3, 3)
-                        particles.append(Spark(spawn_x, spawn_y, vx, vy))
-                        
-                elif action == "Shield":
-                    ret_shield, shield_frame = cap_shield.read()
-                    if not ret_shield:
-                        cap_shield.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        ret_shield, shield_frame = cap_shield.read()
-                    
-                    if ret_shield:
-                        hsv = cv2.cvtColor(shield_frame, cv2.COLOR_BGR2HSV)
-                        
-                        lower_green = np.array([35, 40, 40])
-                        upper_green = np.array([85, 255, 255])
-                        
-                        mask = cv2.inRange(hsv, lower_green, upper_green)
-                        
-                        shield_frame[mask != 0] = [255, 0, 255]
-                        
-                        shield_size = 350
-                        shield_resized = cv2.resize(shield_frame, (shield_size, shield_size))
-                        shield_rgb = cv2.cvtColor(shield_resized, cv2.COLOR_BGR2RGB)
-                        shield_rgb = np.rot90(shield_rgb)
-                        
-                        shield_surface = pygame.surfarray.make_surface(shield_rgb)
-                        shield_surface = pygame.transform.flip(shield_surface, True, False)
-                        
-                        shield_surface.set_colorkey((255, 0, 255))
-                        
-                        lx = int(left_hand[9].x * WIDTH)
-                        ly = int(left_hand[9].y * HEIGHT)
-                        screen.blit(shield_surface, (lx - (shield_size // 2), ly - (shield_size // 2)))
-                        
-                        rx = int(right_hand[9].x * WIDTH)
-                        ry = int(right_hand[9].y * HEIGHT)
-                        screen.blit(shield_surface, (rx - (shield_size // 2), ry - (shield_size // 2)))
-
-            if action not in ["Portal", "Sword"]:
-                portal_radius = max(10.0, portal_radius - 8)
-            if action != "Shield":
-                cap_shield.set(cv2.CAP_PROP_POS_FRAMES, 0)
-
-            for p in particles[:]:
-                p.update()
-                p.draw(screen)
-                if p.lifetime <= 0 or p.size <= 0:
-                    particles.remove(p)
-
-            font = pygame.font.SysFont(None, 36)
-            text_surface = font.render(f"Mode: {action}", True, (0, 255, 0))
-            screen.blit(text_surface, (20, 20))
-
-            pygame.display.flip()
-            clock.tick(60)
-
+            now = time.perf_counter()
+            dt, prev = min(now - prev, 0.1), now
+ 
+            ts = max(int((now - t0) * 1000), last_ts + 1)
+            last_ts = ts
+            res = lm.detect_for_video(
+                mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), ts)
+ 
+            hands = res.hand_landmarks
+            draw_h, anchor_h = assign_hands(hands, DRAW_HAND)
+            pose_ok = is_sling_loose if portal.state == DRAWING else is_sling_pose
+            d_ok = draw_h is not None and pose_ok(draw_h, W, H)
+            a_ok = anchor_h is not None and pose_ok(anchor_h, W, H)
+            tip = fingertip(draw_h, W, H) if d_ok else None
+            fist = any(is_fist(h, W, H) for h in hands)
+ 
+            portal.update(dt, now - t0, tip, a_ok, fist)
+            out = portal.render(frame)
+ 
+            for hnd, good, tag in ((draw_h, d_ok, "GAMBAR"), (anchor_h, a_ok, "DIAM")):
+                if hnd is not None:
+                    p = (int(hnd[0].x * W), int(hnd[0].y * H) + 25)
+                    col = (0, 255, 0) if good else (0, 0, 255)
+                    cv2.putText(out, tag, (p[0] - 30, p[1]), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
+ 
+            if portal.state == DRAWING:
+                cv2.rectangle(out, (15, 42), (15 + int(200 * portal.progress), 52), (0, 160, 255), -1)
+                cv2.rectangle(out, (15, 42), (215, 52), (255, 255, 255), 1)
+            cv2.putText(out, "Kedua tangan pose sama (telunjuk+tengah) | Kepalan: tutup | H: tukar tangan | Q: keluar",
+                        (15, H - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+            cv2.imshow("Doctor Strange", out)
+            k = cv2.waitKey(1) & 0xFF
+            if k in (ord('q'), 27):
+                break
+            if k == ord('c'):
+                portal.close()
+            if k == ord('h'):
+                DRAW_HAND = "Left" if DRAW_HAND == "Right" else "Right"
+ 
     cap.release()
-    cap_shield.release()
-    pygame.quit()
+    cv2.destroyAllWindows()
+
 
 if __name__ == "__main__":
     main()
