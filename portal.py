@@ -65,10 +65,10 @@ class Portal:
             self.t += dt
             self.rot += ROT_SPEED * dt
             self._emit_ring(dt)
-            self.fist_t = self.fist_t + dt if fist else 0.0
+            self.fist_t = self.fist_t + dt if fist else max(0.0, self.fist_t - dt * 0.5)
             if self.fist_t > FIST_HOLD:
                 self.close()
-        else:  # CLOSING
+        else:
             self.t += dt
             self._emit_ring(dt * 0.5)
             if self.t >= CLOSE_TIME:
@@ -90,7 +90,7 @@ class Portal:
             return
         self.last_seen = now
         p = np.array(tip, np.float32)
-        self.smooth = p if self.smooth is None else self.smooth + (p - self.smooth) * 0.6
+        self.smooth = p if self.smooth is None else self.smooth + (p - self.smooth) * 1.0
         p = self.smooth.copy()
         self.cursor = p
  
@@ -110,7 +110,7 @@ class Portal:
         self.center, self.R = center.astype(np.float32), radius
         self.state, self.t, self.rot = OPEN, 0.0, 0.0
         self.path.clear(); self.smooth = None; self.cursor = None; self.progress = 0.0
-        n = 450
+        n = 500
         a = RNG.uniform(0, 2 * math.pi, n)
         d = np.stack((np.cos(a), np.sin(a)), 1)
         self.sparks.emit(self.center + d * radius, d * RNG.uniform(80, 380, (n, 1)),
