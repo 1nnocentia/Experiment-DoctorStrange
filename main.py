@@ -65,14 +65,14 @@ def main():
                     cv2.rectangle(out, (x - 25 + i * 14, y + 8), (x - 15 + i * 14, y + 8 + int(30 * h.f[n])), col, -1)
 
  
-            if portal.state == DRAWING:
-                cv2.rectangle(out, (15, 42), (15 + int(200 * portal.progress), 52), (0, 160, 255), -1)
-                cv2.rectangle(out, (15, 42), (215, 52), (255, 255, 255), 1)
+            # if portal.state == DRAWING:
+            #     cv2.rectangle(out, (15, 42), (15 + int(200 * portal.progress), 52), (0, 160, 255), -1)
+            #     cv2.rectangle(out, (15, 42), (215, 52), (255, 255, 255), 1)
 
-            if portal.state == OPEN and portal.fist_t > 0:
-                w = int(200 * min(portal.fist_t / FIST_HOLD, 1.0))
-                cv2.rectangle(out, (15, 42), (15 + w, 52), (0, 0, 255), -1)
-                cv2.rectangle(out, (15, 42), (215, 52), (255, 255, 255), 1)
+            # if portal.state == OPEN and portal.fist_t > 0:
+            #     w = int(200 * min(portal.fist_t / FIST_HOLD, 1.0))
+            #     cv2.rectangle(out, (15, 42), (15 + w, 52), (0, 0, 255), -1)
+            #     cv2.rectangle(out, (15, 42), (215, 52), (255, 255, 255), 1)
 
             cv2.imshow("Doctor Strange", out)
             k = cv2.waitKey(1) & 0xFF

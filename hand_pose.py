@@ -51,7 +51,6 @@ def pose_scores(f):
             'OPEN': comb([f[n] for n in NAMES])}
  
 class OneEuro:
-    """One Euro filter vektor: diam -> halus, bergerak cepat -> minim lag."""
     def __init__(self, mincut=1.2, beta=0.02, dcut=1.0):
         self.mincut, self.beta, self.dcut = mincut, beta, dcut
         self.x = self.dx = None
