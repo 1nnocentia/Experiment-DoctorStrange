@@ -30,10 +30,12 @@ def is_sling_pose(hand, W, H):
 
 def is_sling_loose(hand, W, H):
     f = finger_states(hand, W, H)
-    return f['index'] or f['middle']
+    return f['index'] or f['middle'] and not (f['ring'] and f['pinky'])
 
 def is_fist(hand, W, H):
-    return not any(finger_states(hand, W, H).values())
+    wx, wy = hand[0].x * W, hand[0].y * H
+    d = lambda i: math.hypot(hand[i].x * W - wx, hand[i].y * H - wy)
+    return not any(d(t) > d(p) * 1.1 for t, p in FINGERS.values())
   
 def fingertip(hand, W, H):
     return ((hand[8].x + hand[12].x) * 0.5 * W, (hand[8].y + hand[12].y) * 0.5 * H)
